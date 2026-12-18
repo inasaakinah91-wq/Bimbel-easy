@@ -1,0 +1,647 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function emailToId(email) {
+      return email.lower().replace('[^a-z0-9_\\-]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email.lower() == 'inasaakinah91@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isTutor() {
+      return isEmailVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'tutor';
+    }
+
+    function hasAssignedRole(requestedRole) {
+      return isEmailVerified() &&
+        exists(/databases/$(database)/documents/roleAssignments/$(emailToId(request.auth.token.email))) &&
+        get(/databases/$(database)/documents/roleAssignments/$(emailToId(request.auth.token.email))).data.role == requestedRole;
+    }
+
+    function isStudentParent(data) {
+      return isEmailVerified() && (
+        (data.parentUid is string && data.parentUid != '' && data.parentUid == request.auth.uid) ||
+        (data.parentEmail is string && data.parentEmail != '' && data.parentEmail == request.auth.token.email.lower())
+      );
+    }
+
+    function isParentQueryMatch(data) {
+      return isEmailVerified() && data.parentEmail == request.auth.token.email.lower();
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() <= 20 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeString(val) {
+      return val is string && val.size() <= 10 && val.matches('^\\d{2}:\\d{2}$');
+    }
+
+    function isValidOptionalDateString(val) {
+      return val is string && val.size() <= 20 && (val == '' || val.matches('^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+
+    function isValidWhatsapp(val) {
+      return val is string && val.size() <= 25 && val.matches('^[0-9+\\-\\s()]{0,25}$');
+    }
+
+    function isTutorAttendanceQueryMatch(data) {
+      return isEmailVerified() && data.tutorEmail == request.auth.token.email.lower();
+    }
+
+    // --- Validation Blueprints ---
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'bimbelName', 'tagline', 'city', 'address', 'adminWhatsapp',
+          'operatingHours', 'description', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bimbelName', 'tagline', 'city', 'address', 'adminWhatsapp',
+          'operatingHours', 'description', 'updatedAt'
+        ]) &&
+        data.bimbelName is string && data.bimbelName.size() >= 2 && data.bimbelName.size() <= 100 &&
+        data.tagline is string && data.tagline.size() <= 180 &&
+        data.city is string && data.city.size() <= 80 &&
+        data.address is string && data.address.size() <= 250 &&
+        isValidWhatsapp(data.adminWhatsapp) &&
+        data.operatingHours is string && data.operatingHours.size() <= 120 &&
+        data.description is string && data.description.size() <= 600 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'whatsapp',
+          'address', 'occupation', 'notes', 'tutorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'whatsapp',
+          'address', 'occupation', 'notes', 'tutorId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100 &&
+        data.role in ['admin', 'tutor', 'parent'] &&
+        isValidWhatsapp(data.whatsapp) &&
+        data.address is string && data.address.size() <= 250 &&
+        data.occupation is string && data.occupation.size() <= 100 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.tutorId is string && data.tutorId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoleAssignment(data) {
+      return data.keys().hasAll(['email', 'role', 'name', 'whatsapp', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'role', 'name', 'whatsapp', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['admin', 'tutor', 'parent'] &&
+        data.name is string && data.name.size() <= 100 &&
+        isValidWhatsapp(data.whatsapp) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProgram(data) {
+      return data.keys().hasAll([
+          'name', 'level', 'description', 'billingScheme', 'feeAmount',
+          'sessionsCount', 'scheduleSummary', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'level', 'description', 'billingScheme', 'feeAmount',
+          'sessionsCount', 'scheduleSummary', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.level is string && data.level.size() >= 1 && data.level.size() <= 60 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.billingScheme in ['per_bulan', 'per_pertemuan'] &&
+        data.feeAmount is number && data.feeAmount >= 0 && data.feeAmount <= 100000000 &&
+        data.sessionsCount is number && data.sessionsCount >= 1 && data.sessionsCount <= 100 &&
+        data.scheduleSummary is string && data.scheduleSummary.size() <= 160 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTutor(data) {
+      return data.keys().hasAll([
+          'name', 'subject', 'whatsapp', 'email', 'bio',
+          'schedule', 'active', 'userId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'subject', 'whatsapp', 'email', 'bio',
+          'schedule', 'active', 'userId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+        isValidWhatsapp(data.whatsapp) &&
+        data.email is string && data.email.size() <= 160 &&
+        data.bio is string && data.bio.size() <= 400 &&
+        data.schedule is string && data.schedule.size() <= 160 &&
+        data.active is bool &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTutorCard(data) {
+      return data.keys().hasAll(['name', 'subject', 'bio', 'schedule', 'active', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'subject', 'bio', 'schedule', 'active', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+        data.bio is string && data.bio.size() <= 400 &&
+        data.schedule is string && data.schedule.size() <= 160 &&
+        data.active is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'name', 'gradeLevel', 'schoolName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'tutorWhatsapp', 'parentName', 'parentEmail',
+          'parentUid', 'parentWhatsapp', 'billingScheme', 'sppAmount',
+          'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'gradeLevel', 'schoolName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'tutorWhatsapp', 'parentName', 'parentEmail',
+          'parentUid', 'parentWhatsapp', 'billingScheme', 'sppAmount',
+          'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.gradeLevel is string && data.gradeLevel.size() >= 1 && data.gradeLevel.size() <= 50 &&
+        data.schoolName is string && data.schoolName.size() <= 100 &&
+        isValidId(data.programId) &&
+        data.programName is string && data.programName.size() >= 1 && data.programName.size() <= 100 &&
+        isValidId(data.tutorId) &&
+        data.tutorName is string && data.tutorName.size() >= 1 && data.tutorName.size() <= 100 &&
+        isValidWhatsapp(data.tutorWhatsapp) &&
+        data.parentName is string && data.parentName.size() <= 100 &&
+        data.parentEmail is string && data.parentEmail.size() <= 160 &&
+        data.parentUid is string && data.parentUid.size() <= 128 &&
+        isValidWhatsapp(data.parentWhatsapp) &&
+        data.billingScheme in ['per_bulan', 'per_pertemuan'] &&
+        data.sppAmount is number && data.sppAmount >= 0 && data.sppAmount <= 100000000 &&
+        data.status in ['aktif', 'cuti', 'nonaktif'] &&
+        data.notes is string && data.notes.size() <= 400 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'parentEmail', 'parentUid',
+          'date', 'status', 'topic', 'notes', 'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'parentEmail', 'parentUid',
+          'date', 'status', 'topic', 'notes', 'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+        data.programId is string && data.programId.size() <= 128 &&
+        data.programName is string && data.programName.size() <= 100 &&
+        data.tutorId is string && data.tutorId.size() <= 128 &&
+        data.tutorName is string && data.tutorName.size() <= 100 &&
+        data.parentEmail is string && data.parentEmail.size() <= 160 &&
+        data.parentUid is string && data.parentUid.size() <= 128 &&
+        isValidDateString(data.date) &&
+        data.status in ['hadir', 'izin', 'sakit', 'alpa'] &&
+        data.topic is string && data.topic.size() <= 200 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        isValidId(data.recordedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'parentEmail', 'parentUid',
+          'subject', 'assessmentType', 'title', 'score', 'maxScore',
+          'date', 'feedback', 'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'parentEmail', 'parentUid',
+          'subject', 'assessmentType', 'title', 'score', 'maxScore',
+          'date', 'feedback', 'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+        data.programId is string && data.programId.size() <= 128 &&
+        data.programName is string && data.programName.size() <= 100 &&
+        data.tutorId is string && data.tutorId.size() <= 128 &&
+        data.tutorName is string && data.tutorName.size() <= 100 &&
+        data.parentEmail is string && data.parentEmail.size() <= 160 &&
+        data.parentUid is string && data.parentUid.size() <= 128 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.assessmentType in ['latihan', 'kuis', 'evaluasi_bulanan', 'tryout'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.score is number && data.score >= 0 && data.score <= 1000 &&
+        data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 1000 &&
+        isValidDateString(data.date) &&
+        data.feedback is string && data.feedback.size() <= 500 &&
+        isValidId(data.recordedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProgressReport(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'parentEmail', 'parentUid',
+          'periodLabel', 'date', 'comprehensionRating', 'participationRating',
+          'disciplineRating', 'summary', 'recommendation',
+          'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'parentEmail', 'parentUid',
+          'periodLabel', 'date', 'comprehensionRating', 'participationRating',
+          'disciplineRating', 'summary', 'recommendation',
+          'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+        data.programId is string && data.programId.size() <= 128 &&
+        data.programName is string && data.programName.size() <= 100 &&
+        data.tutorId is string && data.tutorId.size() <= 128 &&
+        data.tutorName is string && data.tutorName.size() <= 100 &&
+        data.parentEmail is string && data.parentEmail.size() <= 160 &&
+        data.parentUid is string && data.parentUid.size() <= 128 &&
+        data.periodLabel is string && data.periodLabel.size() >= 2 && data.periodLabel.size() <= 80 &&
+        isValidDateString(data.date) &&
+        data.comprehensionRating is number && data.comprehensionRating >= 1 && data.comprehensionRating <= 5 &&
+        data.participationRating is number && data.participationRating >= 1 && data.participationRating <= 5 &&
+        data.disciplineRating is number && data.disciplineRating >= 1 && data.disciplineRating <= 5 &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 600 &&
+        data.recommendation is string && data.recommendation.size() <= 500 &&
+        isValidId(data.recordedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSppRecord(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'parentEmail', 'parentUid',
+          'billingScheme', 'periodLabel', 'dueDate', 'amountDue', 'amountPaid',
+          'status', 'paidDate', 'paymentMethod', 'notes', 'recordedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'studentName', 'programId', 'programName',
+          'tutorId', 'tutorName', 'parentEmail', 'parentUid',
+          'billingScheme', 'periodLabel', 'dueDate', 'amountDue', 'amountPaid',
+          'status', 'paidDate', 'paymentMethod', 'notes', 'recordedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+        data.programId is string && data.programId.size() <= 128 &&
+        data.programName is string && data.programName.size() <= 100 &&
+        data.tutorId is string && data.tutorId.size() <= 128 &&
+        data.tutorName is string && data.tutorName.size() <= 100 &&
+        data.parentEmail is string && data.parentEmail.size() <= 160 &&
+        data.parentUid is string && data.parentUid.size() <= 128 &&
+        data.billingScheme in ['per_bulan', 'per_pertemuan'] &&
+        data.periodLabel is string && data.periodLabel.size() >= 2 && data.periodLabel.size() <= 80 &&
+        isValidDateString(data.dueDate) &&
+        data.amountDue is number && data.amountDue >= 0 && data.amountDue <= 100000000 &&
+        data.amountPaid is number && data.amountPaid >= 0 && data.amountPaid <= 100000000 &&
+        data.status in ['belum_lunas', 'cicilan', 'lunas'] &&
+        isValidOptionalDateString(data.paidDate) &&
+        data.paymentMethod in ['tunai', 'transfer', 'qris', 'belum_bayar'] &&
+        data.notes is string && data.notes.size() <= 300 &&
+        isValidId(data.recordedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTutorAttendance(data) {
+      return data.keys().hasAll([
+          'tutorId', 'tutorName', 'tutorEmail', 'subject', 'date',
+          'checkInTime', 'status', 'method', 'sessionNote',
+          'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tutorId', 'tutorName', 'tutorEmail', 'subject', 'date',
+          'checkInTime', 'status', 'method', 'sessionNote',
+          'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.tutorId) &&
+        data.tutorName is string && data.tutorName.size() >= 1 && data.tutorName.size() <= 100 &&
+        data.tutorEmail is string && data.tutorEmail.size() <= 160 &&
+        data.subject is string && data.subject.size() <= 120 &&
+        isValidDateString(data.date) &&
+        isValidTimeString(data.checkInTime) &&
+        data.status in ['hadir', 'terlambat', 'izin', 'sakit'] &&
+        data.method in ['qr_scan', 'manual'] &&
+        data.sessionNote is string && data.sessionNote.size() <= 300 &&
+        isValidId(data.recordedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Settings (public business info, admin writes)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isSignedIn() && isValidId(settingId) && isValidSettings(incoming()) &&
+        isAdmin() && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // 2. Programs (public catalog, admin writes)
+    match /programs/{programId} {
+      allow get: if isValidId(programId);
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(programId) && isValidProgram(incoming()) &&
+        isAdmin() && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(programId) && isValidProgram(incoming()) &&
+        isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(programId) && isAdmin();
+    }
+
+    // 3. Public Tutor Cards (non-PII showcase)
+    match /tutorCards/{tutorId} {
+      allow get: if isValidId(tutorId);
+      allow list: if true;
+      allow create, update: if isSignedIn() && isValidId(tutorId) && isValidTutorCard(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isTutor() && exists(/databases/$(database)/documents/tutors/$(tutorId)) &&
+           (get(/databases/$(database)/documents/tutors/$(tutorId)).data.userId == request.auth.uid ||
+            get(/databases/$(database)/documents/tutors/$(tutorId)).data.email.lower() == request.auth.token.email.lower()))
+        );
+      allow delete: if isValidId(tutorId) && isAdmin();
+    }
+
+    // 4. Admins (strictly admin or self get)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && (isAdmin() || request.auth.uid == adminId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(adminId) && isValidAdminRecord(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (isBootstrappedAdmin() && request.auth.uid == adminId) ||
+          (hasAssignedRole('admin') && request.auth.uid == adminId)
+        );
+      allow update: if isSignedIn() && isValidId(adminId) && isValidAdminRecord(incoming()) && isAdmin();
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // 5. Role Assignments (pre-assigned roles by Admin)
+    match /roleAssignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && isSignedIn() && (
+        isAdmin() ||
+        (isEmailVerified() && assignmentId == emailToId(request.auth.token.email))
+      );
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(assignmentId) && isValidRoleAssignment(incoming()) &&
+        isAdmin() && incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(assignmentId) && isValidRoleAssignment(incoming()) &&
+        isAdmin() && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(assignmentId) && isAdmin();
+    }
+
+    // 6. Users (strictly owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isAdmin() || request.auth.uid == userId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) &&
+        isEmailVerified() &&
+        request.auth.uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          incoming().role == 'parent' ||
+          (incoming().role == 'admin' && isBootstrappedAdmin()) ||
+          hasAssignedRole(incoming().role)
+        );
+      allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) &&
+        isEmailVerified() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (request.auth.uid == userId &&
+           incoming().uid == existing().uid &&
+           incoming().email == existing().email &&
+           incoming().role == existing().role &&
+           incoming().tutorId == existing().tutorId &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'whatsapp', 'address', 'occupation', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 7. Tutors (Admin & Tutor access only; PII protected)
+    match /tutors/{tutorId} {
+      allow get: if isValidId(tutorId) && isSignedIn() && (isAdmin() || isTutor());
+      allow list: if isSignedIn() && (isAdmin() || isTutor());
+      allow create: if isSignedIn() && isValidId(tutorId) && isValidTutor(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isTutor() && isEmailVerified() &&
+           incoming().userId == request.auth.uid &&
+           incoming().email.lower() == request.auth.token.email.lower())
+        );
+      allow update: if isSignedIn() && isValidId(tutorId) && isValidTutor(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isTutor() &&
+           (existing().userId == request.auth.uid || existing().email.lower() == request.auth.token.email.lower()) &&
+           incoming().userId == request.auth.uid &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'subject', 'whatsapp', 'bio', 'schedule', 'userId', 'updatedAt']))
+        );
+      allow delete: if isValidId(tutorId) && isAdmin();
+    }
+
+    // 8. Students (Admin, Tutor, or Verified Parent of Student)
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isSignedIn() && (isAdmin() || isTutor() || isStudentParent(existing()));
+      allow list: if isSignedIn() && (isAdmin() || isTutor() || isParentQueryMatch(existing()));
+      allow create: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          isTutor() ||
+          (isStudentParent(existing()) &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['parentName', 'parentWhatsapp', 'parentUid', 'updatedAt']) &&
+           (incoming().parentUid == '' || incoming().parentUid == request.auth.uid))
+        );
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    // 9. Attendance Logs
+    match /attendance/{attendanceId} {
+      allow get: if isValidId(attendanceId) && isSignedIn() && (isAdmin() || isTutor() || isStudentParent(existing()));
+      allow list: if isSignedIn() && (isAdmin() || isTutor() || isParentQueryMatch(existing()));
+      allow create: if isSignedIn() && isValidId(attendanceId) && isValidAttendance(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isSignedIn() && isValidId(attendanceId) && isValidAttendance(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(attendanceId) && (isAdmin() || isTutor());
+    }
+
+    // 10. Assessments
+    match /assessments/{assessmentId} {
+      allow get: if isValidId(assessmentId) && isSignedIn() && (isAdmin() || isTutor() || isStudentParent(existing()));
+      allow list: if isSignedIn() && (isAdmin() || isTutor() || isParentQueryMatch(existing()));
+      allow create: if isSignedIn() && isValidId(assessmentId) && isValidAssessment(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isSignedIn() && isValidId(assessmentId) && isValidAssessment(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(assessmentId) && (isAdmin() || isTutor());
+    }
+
+    // 11. Progress Reports
+    match /progressReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (isAdmin() || isTutor() || isStudentParent(existing()));
+      allow list: if isSignedIn() && (isAdmin() || isTutor() || isParentQueryMatch(existing()));
+      allow create: if isSignedIn() && isValidId(reportId) && isValidProgressReport(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isSignedIn() && isValidId(reportId) && isValidProgressReport(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(reportId) && (isAdmin() || isTutor());
+    }
+
+    // 12. SPP Billing Records
+    match /sppRecords/{sppId} {
+      allow get: if isValidId(sppId) && isSignedIn() && (isAdmin() || isTutor() || isStudentParent(existing()));
+      allow list: if isSignedIn() && (isAdmin() || isTutor() || isParentQueryMatch(existing()));
+      allow create: if isSignedIn() && isValidId(sppId) && isValidSppRecord(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isSignedIn() && isValidId(sppId) && isValidSppRecord(incoming()) &&
+        (isAdmin() || isTutor()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(sppId) && isAdmin();
+    }
+
+    // 13. Tutor Attendance Logs (Admin full access, Tutor own records / self QR check-in)
+    match /tutorAttendance/{tutorAttendanceId} {
+      allow get: if isValidId(tutorAttendanceId) && isSignedIn() && (
+        isAdmin() ||
+        (isTutor() && isEmailVerified() && (
+          existing().tutorEmail == request.auth.token.email.lower() ||
+          existing().recordedBy == request.auth.uid
+        ))
+      );
+      allow list: if isSignedIn() && (isAdmin() || (isTutor() && isTutorAttendanceQueryMatch(existing())));
+      allow create: if isSignedIn() && isValidId(tutorAttendanceId) && isValidTutorAttendance(incoming()) &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/tutors/$(incoming().tutorId)) && (
+          isAdmin() ||
+          (isTutor() && isEmailVerified() &&
+            incoming().tutorEmail == request.auth.token.email.lower() &&
+            (get(/databases/$(database)/documents/tutors/$(incoming().tutorId)).data.userId == request.auth.uid ||
+             get(/databases/$(database)/documents/tutors/$(incoming().tutorId)).data.email.lower() == request.auth.token.email.lower()))
+        );
+      allow update: if isSignedIn() && isValidId(tutorAttendanceId) && isValidTutorAttendance(incoming()) &&
+        incoming().tutorId == existing().tutorId &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isTutor() && isEmailVerified() &&
+            existing().tutorEmail == request.auth.token.email.lower() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['checkInTime', 'status', 'sessionNote', 'updatedAt']))
+        );
+      allow delete: if isValidId(tutorAttendanceId) && isAdmin();
+    }
+  }
+}

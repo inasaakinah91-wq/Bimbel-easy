@@ -1,0 +1,6 @@
+{
+  "name": "Lentera Bimbel — Portal Manajemen & Orang Tua",
+  "description": "Aplikasi bimbingan belajar terpadu dengan 3 peran akses (Admin, Tutor, Orang Tua) untuk pengelolaan siswa, absensi harian, laporan penilaian, perkembangan belajar, dan pembukuan SPP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

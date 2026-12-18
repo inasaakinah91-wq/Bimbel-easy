@@ -1,0 +1,974 @@
+{
+  "entities": {
+    "BimbelSettings": {
+      "title": "BimbelSettings",
+      "description": "Public profile and official contact settings for the tutoring center, editable by Admin.",
+      "type": "object",
+      "properties": {
+        "bimbelName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "adminWhatsapp": {
+          "type": "string",
+          "maxLength": 25,
+          "pattern": "^[0-9+\\-\\s()]{0,25}$"
+        },
+        "operatingHours": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bimbelName",
+        "tagline",
+        "city",
+        "address",
+        "adminWhatsapp",
+        "operatingHours",
+        "description",
+        "updatedAt"
+      ]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user account profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "tutor", "parent"]
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "occupation": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "tutorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "whatsapp",
+        "address",
+        "occupation",
+        "notes",
+        "tutorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    },
+    "RoleAssignment": {
+      "title": "RoleAssignment",
+      "description": "Admin-managed role assignment keyed by sanitized lowercase email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "tutor", "parent"]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "email",
+        "role",
+        "name",
+        "whatsapp",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Program": {
+      "title": "Program",
+      "description": "Tutoring program and SPP fee structure.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "level": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "billingScheme": {
+          "type": "string",
+          "enum": ["per_bulan", "per_pertemuan"]
+        },
+        "feeAmount": {
+          "type": "number"
+        },
+        "sessionsCount": {
+          "type": "number"
+        },
+        "scheduleSummary": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "level",
+        "description",
+        "billingScheme",
+        "feeAmount",
+        "sessionsCount",
+        "scheduleSummary",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Tutor": {
+      "title": "Tutor",
+      "description": "Tutor profile with contact details and subject specialization.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "schedule": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "subject",
+        "whatsapp",
+        "email",
+        "bio",
+        "schedule",
+        "active",
+        "userId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TutorCard": {
+      "title": "TutorCard",
+      "description": "Public non-PII tutor showcase card.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "schedule": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "subject", "bio", "schedule", "active", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Enrolled student record linked to program, tutor, and parent.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "gradeLevel": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "schoolName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "programId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "programName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "tutorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tutorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "tutorWhatsapp": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "parentName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "parentEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "parentUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "parentWhatsapp": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "billingScheme": {
+          "type": "string",
+          "enum": ["per_bulan", "per_pertemuan"]
+        },
+        "sppAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["aktif", "cuti", "nonaktif"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "gradeLevel",
+        "schoolName",
+        "programId",
+        "programName",
+        "tutorId",
+        "tutorName",
+        "tutorWhatsapp",
+        "parentName",
+        "parentEmail",
+        "parentUid",
+        "parentWhatsapp",
+        "billingScheme",
+        "sppAmount",
+        "status",
+        "notes",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily student attendance log with session topic and notes.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "programId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "programName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "tutorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tutorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "parentEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "parentUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["hadir", "izin", "sakit", "alpa"]
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "studentId",
+        "studentName",
+        "programId",
+        "programName",
+        "tutorId",
+        "tutorName",
+        "parentEmail",
+        "parentUid",
+        "date",
+        "status",
+        "topic",
+        "notes",
+        "recordedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssessmentRecord": {
+      "title": "AssessmentRecord",
+      "description": "Student evaluation and exam/quiz score report.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "programId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "programName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "tutorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tutorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "parentEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "parentUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "assessmentType": {
+          "type": "string",
+          "enum": ["latihan", "kuis", "evaluasi_bulanan", "tryout"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "score": {
+          "type": "number"
+        },
+        "maxScore": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "feedback": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "studentId",
+        "studentName",
+        "programId",
+        "programName",
+        "tutorId",
+        "tutorName",
+        "parentEmail",
+        "parentUid",
+        "subject",
+        "assessmentType",
+        "title",
+        "score",
+        "maxScore",
+        "date",
+        "feedback",
+        "recordedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProgressReport": {
+      "title": "ProgressReport",
+      "description": "Periodic qualitative and behavioral learning progress report.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "programId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "programName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "tutorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tutorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "parentEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "parentUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "periodLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "comprehensionRating": {
+          "type": "number"
+        },
+        "participationRating": {
+          "type": "number"
+        },
+        "disciplineRating": {
+          "type": "number"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "recommendation": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "studentId",
+        "studentName",
+        "programId",
+        "programName",
+        "tutorId",
+        "tutorName",
+        "parentEmail",
+        "parentUid",
+        "periodLabel",
+        "date",
+        "comprehensionRating",
+        "participationRating",
+        "disciplineRating",
+        "summary",
+        "recommendation",
+        "recordedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SppRecord": {
+      "title": "SppRecord",
+      "description": "Tuition (SPP) billing and payment ledger per month or per session.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "programId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "programName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "tutorId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tutorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "parentEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "parentUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "billingScheme": {
+          "type": "string",
+          "enum": ["per_bulan", "per_pertemuan"]
+        },
+        "periodLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "amountDue": {
+          "type": "number"
+        },
+        "amountPaid": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["belum_lunas", "cicilan", "lunas"]
+        },
+        "paidDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["tunai", "transfer", "qris", "belum_bayar"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "studentId",
+        "studentName",
+        "programId",
+        "programName",
+        "tutorId",
+        "tutorName",
+        "parentEmail",
+        "parentUid",
+        "billingScheme",
+        "periodLabel",
+        "dueDate",
+        "amountDue",
+        "amountPaid",
+        "status",
+        "paidDate",
+        "paymentMethod",
+        "notes",
+        "recordedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TutorAttendanceRecord": {
+      "title": "TutorAttendanceRecord",
+      "description": "Tutor daily attendance log recorded via QR barcode scan or manual check-in.",
+      "type": "object",
+      "properties": {
+        "tutorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tutorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tutorEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "checkInTime": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["hadir", "terlambat", "izin", "sakit"]
+        },
+        "method": {
+          "type": "string",
+          "enum": ["qr_scan", "manual"]
+        },
+        "sessionNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "tutorId",
+        "tutorName",
+        "tutorEmail",
+        "subject",
+        "date",
+        "checkInTime",
+        "status",
+        "method",
+        "sessionNote",
+        "recordedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BimbelSettings" },
+      "description": "Global tutoring center profile and official contact settings."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User profiles and assigned roles for Admin, Tutor, and Parent."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Explicit admin membership markers."
+    },
+    "/roleAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/RoleAssignment" },
+      "description": "Pre-assigned roles by sanitized lowercase email."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/Program" },
+      "description": "Tutoring programs and fee templates."
+    },
+    "/tutors/{tutorId}": {
+      "schema": { "$ref": "#/entities/Tutor" },
+      "description": "Tutor directory with WhatsApp and email (Admin and Tutor access)."
+    },
+    "/tutorCards/{tutorId}": {
+      "schema": { "$ref": "#/entities/TutorCard" },
+      "description": "Public non-PII tutor showcase cards."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Enrolled students linked to programs, tutors, and parents."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily student attendance logs."
+    },
+    "/tutorAttendance/{tutorAttendanceId}": {
+      "schema": { "$ref": "#/entities/TutorAttendanceRecord" },
+      "description": "Daily tutor attendance logs recorded via QR barcode scan or manual entry."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AssessmentRecord" },
+      "description": "Student quiz, exercise, and evaluation scores."
+    },
+    "/progressReports/{reportId}": {
+      "schema": { "$ref": "#/entities/ProgressReport" },
+      "description": "Periodic qualitative learning progress reports."
+    },
+    "/sppRecords/{sppId}": {
+      "schema": { "$ref": "#/entities/SppRecord" },
+      "description": "Student SPP billing and payment records per month or per session."
+    }
+  }
+}
